@@ -998,6 +998,12 @@ function filterCatalog(){
   renderCatalog(_filteredData);
 }
 
+// ── Kids sizes: sa display lang. Pareho pa rin ang XS–XL columns sa sheet. ──
+// XS=2T, S=3T, M=4T, L=5T, XL=6T  (para sa mga style na may "Kids" sa pangalan)
+const KIDS_SIZE_LABELS = { XS: "2T", S: "3T", M: "4T", L: "5T", XL: "6T" };
+function isKidsStyle(style){ return /\bkids?\b/i.test(String(style || "")); }
+function sizeLabel(style, sz){ return isKidsStyle(style) ? (KIDS_SIZE_LABELS[sz] || sz) : sz; }
+
 // ── Render catalog ───────────────────────────────────────────────────────────
 function renderCatalog(catalog, cfg){
   cfg = cfg || {};
@@ -1190,11 +1196,7 @@ function renderCatalog(catalog, cfg){
             <thead>
               <tr>
                 <th>Body Color</th>
-                <th${sizeFilter==="XS"?" style='background:rgba(255,255,255,.2)'"  :""}>XS</th>
-                <th${sizeFilter==="S" ?" style='background:rgba(255,255,255,.2)'"  :""}>S</th>
-                <th${sizeFilter==="M" ?" style='background:rgba(255,255,255,.2)'"  :""}>M</th>
-                <th${sizeFilter==="L" ?" style='background:rgba(255,255,255,.2)'"  :""}>L</th>
-                <th${sizeFilter==="XL"?" style='background:rgba(255,255,255,.2)'"  :""}>XL</th>
+                ${sizes.map(sz => `<th${sizeFilter===sz ? " style='background:rgba(255,255,255,.2)'" : ""}>${sizeLabel(product.style, sz)}</th>`).join("")}
                 <th>Total</th>
               </tr>
             </thead>
@@ -1237,7 +1239,7 @@ async function showProductHistory(style, color, size, branch) {
   const bodyEl  = document.getElementById("catHistoryBody");
 
   titleEl.textContent = style;
-  subEl.textContent = `${color} · ${size}`;
+  subEl.textContent = `${color} · ${sizeLabel(style, size)}`;
   bodyEl.innerHTML = `<div class="cat-history-empty">Loading…</div>`;
   modal.style.display = "flex";
   document.body.style.overflow = "hidden";
