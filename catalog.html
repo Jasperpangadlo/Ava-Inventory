@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tl">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -784,7 +784,54 @@
     }
     .cat-lightbox-close:hover { transform: scale(1.1); }
   </style>
-<style>@media print { .branch-notice { display:none !important; } }</style>
+<style>@media print { .branch-notice, #giftMain { display:none !important; } }</style>
+<style>
+  /* ── Gift Card check tab ── */
+  .gift-wrap { padding: 28px 32px; display: flex; justify-content: center; }
+  .gift-card-box {
+    width: 100%; max-width: 560px; background: #fff; border-radius: 18px;
+    box-shadow: 0 4px 24px rgba(123,94,167,.10); border: 1px solid rgba(201,184,212,.3);
+    padding: 28px 26px;
+  }
+  .gift-title { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 26px; font-weight: 600; color: var(--text); }
+  .gift-sub { font-size: 13px; color: var(--muted); margin: 6px 0 18px; line-height: 1.5; }
+  .gift-input-row { display: flex; gap: 8px; }
+  .gift-input-row input {
+    flex: 1; min-width: 0; padding: 12px 14px; font-size: 16px; letter-spacing: .06em; text-transform: uppercase;
+    border: 1.5px solid var(--border); border-radius: 10px; outline: none; font-family: 'Montserrat', sans-serif; color: var(--text);
+  }
+  .gift-input-row input:focus { border-color: var(--lavender-mid); box-shadow: 0 0 0 3px rgba(201,184,212,.25); }
+  .gift-btn {
+    padding: 0 18px; border: none; border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 13px;
+    letter-spacing: .05em; text-transform: uppercase; font-family: 'Montserrat', sans-serif;
+    background: linear-gradient(135deg, var(--coral-light), var(--coral)); color: #fff;
+  }
+  .gift-btn.alt { background: var(--lavender-bg); color: var(--lavender-dark); }
+  .gift-btn:disabled { opacity: .6; cursor: default; }
+  #giftVideo { display: none; width: 100%; border-radius: 12px; margin-top: 14px; background: #000; max-height: 280px; object-fit: cover; }
+  .gift-result { margin-top: 20px; border-radius: 14px; padding: 22px 20px; text-align: center; border: 2px solid transparent; }
+  .gift-result.ok   { background: #f0fdf4; border-color: #86efac; color: #166534; }
+  .gift-result.warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+  .gift-result.bad  { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .gift-result.load { background: var(--lavender-bg); border-color: transparent; color: var(--lavender-dark); }
+  .gift-res-icon { font-size: 40px; line-height: 1; }
+  .gift-res-head { font-size: 22px; font-weight: 800; letter-spacing: .06em; margin-top: 8px; }
+  .gift-res-amount { font-size: 38px; font-weight: 800; margin-top: 6px; }
+  .gift-res-note { font-size: 13px; margin-top: 6px; opacity: .85; }
+  .gift-res-rows { margin-top: 14px; font-size: 12.5px; text-align: left; border-top: 1px solid rgba(0,0,0,.08); padding-top: 10px; }
+  .gift-res-rows div { display: flex; justify-content: space-between; padding: 3px 0; }
+  .gift-res-rows span:first-child { opacity: .7; }
+  @media (max-width: 640px) { .gift-wrap { padding: 16px; } }
+
+  /* Tab bar: scrolls sideways on phones instead of overflowing the whole page */
+  .cat-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .cat-tabs::-webkit-scrollbar { display: none; }
+  .cat-tab-btn { white-space: nowrap; flex-shrink: 0; }
+  @media (max-width: 640px) {
+    .cat-tabs { padding: 0 8px; }
+    .cat-tab-btn { padding: 12px 14px; font-size: 12px; }
+  }
+</style>
 </head>
 
 <body>
@@ -815,6 +862,7 @@
   <button class="cat-tab-btn" onclick="switchTab('fabrics',this)">🧵 Fabrics</button>
   <button class="cat-tab-btn" onclick="switchTab('glorieta',this)">🏬 Glorieta</button>
   <button class="cat-tab-btn" onclick="switchTab('podium',this)">🏢 Podium</button>
+  <button class="cat-tab-btn" onclick="switchTab('giftcards',this)">🎁 Gift Cards</button>
 </div>
 
 <div class="cat-toolbar">
@@ -901,6 +949,24 @@
   </div>
   <div id="fabricGrid" class="fab-grid">
     <div class="cat-loading"><div class="cat-spinner"></div><p>Loading fabrics...</p></div>
+  </div>
+</div>
+
+<!-- ── Gift Card check ────────────────────────────────────────────────────── -->
+<div id="giftMain" style="display:none;">
+  <div class="gift-wrap">
+    <div class="gift-card-box">
+      <div class="gift-title">🎁 Gift Card Check</div>
+      <p class="gift-sub">Scan the gift card barcode (or type the code) to check if it is still valid.</p>
+      <div class="gift-input-row">
+        <input id="giftCode" placeholder="Scan or type the code…" autocomplete="off" autocapitalize="characters"
+               autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter') verifyGiftCard()">
+        <button class="gift-btn" id="giftCheckBtn" onclick="verifyGiftCard()">Check</button>
+        <button class="gift-btn alt" id="giftCamBtn" onclick="startGiftCamera()" style="display:none;" title="Use camera">📷</button>
+      </div>
+      <video id="giftVideo" playsinline muted></video>
+      <div id="giftResult"></div>
+    </div>
   </div>
 </div>
 
@@ -998,8 +1064,8 @@ function filterCatalog(){
   renderCatalog(_filteredData);
 }
 
-// ── Kids sizes: sa display lang. Pareho pa rin ang XS–XL columns sa sheet. ──
-// XS=2T, S=3T, M=4T, L=5T, XL=6T  (para sa mga style na may "Kids" sa pangalan)
+// ── Kids sizes: display only. The sheets still use the XS–XL columns. ──
+// XS=2T, S=3T, M=4T, L=5T, XL=6T  (for styles with "Kids" in the name)
 const KIDS_SIZE_LABELS = { XS: "2T", S: "3T", M: "4T", L: "5T", XL: "6T" };
 function isKidsStyle(style){ return /\bkids?\b/i.test(String(style || "")); }
 function sizeLabel(style, sz){ return isKidsStyle(style) ? (KIDS_SIZE_LABELS[sz] || sz) : sz; }
@@ -1010,7 +1076,7 @@ function renderCatalog(catalog, cfg){
   const main  = document.getElementById(cfg.mainId  || "catMain");
   const count = document.getElementById(cfg.countId || "catCount");
 
-  // Total pcs ng lahat ng styles na nakikita (sumusunod sa color/size filter, tulad ng bawat card)
+  // Total pcs of all visible styles (follows the color/size filter, same as each card)
   const _sizesAll   = ["XS","S","M","L","XL"];
   const _colorF     = document.getElementById(cfg.colorId || "catColorFilter").value.toLowerCase();
   const _sizeF      = document.getElementById(cfg.sizeId  || "catSizeFilter").value;
@@ -1146,7 +1212,7 @@ function renderCatalog(catalog, cfg){
             : "";
           const safeStyle = (product.style || "").replace(/'/g, "\\'");
           const safeColor = (c.color || "").replace(/'/g, "\\'");
-          // Clickable kahit 0 / walang laman, para makita pa rin ang sales history
+          // Clickable even at 0 / empty, so the sales history can still be viewed
           const clickAttr = ` onclick="showProductHistory('${safeStyle}','${safeColor}','${sz}','${cfg.branch || ""}')"`;
           const qtyCls = `cat-qty ${cls} cat-qty-clickable`;
           return `<td ${highlight}><span class="${qtyCls}"${clickAttr}>${qty > 0 ? qty : "—"}</span></td>`;
@@ -1253,7 +1319,7 @@ async function showProductHistory(style, color, size, branch) {
     const records = json.records || [];
 
     if (records.length === 0) {
-      bodyEl.innerHTML = `<div class="cat-history-empty">Wala pang sales history para dito.</div>`;
+      bodyEl.innerHTML = `<div class="cat-history-empty">No sales history yet for this item.</div>`;
       return;
     }
 
@@ -1268,7 +1334,7 @@ async function showProductHistory(style, color, size, branch) {
     `).join("");
   } catch (err) {
     console.error("showProductHistory error:", err);
-    bodyEl.innerHTML = `<div class="cat-history-empty">Hindi na-load ang history.<br><small style="color:#ef4444">${err.message}</small></div>`;
+    bodyEl.innerHTML = `<div class="cat-history-empty">Could not load the history.<br><small style="color:#ef4444">${err.message}</small></div>`;
   }
 }
 
@@ -1314,6 +1380,9 @@ function switchTab(tab, btn){
   productToolbar.style.display = tab === "products" ? "flex"  : "none";
   productMain.style.display    = tab === "products" ? "block" : "none";
   fabricsMain.style.display    = tab === "fabrics"  ? "block" : "none";
+  document.getElementById("giftMain").style.display = tab === "giftcards" ? "block" : "none";
+  if(tab !== "giftcards") stopGiftCamera();
+  if(tab === "giftcards") setTimeout(() => document.getElementById("giftCode").focus(), 50);
   document.querySelectorAll(".branch-panel").forEach(p => p.style.display = "none");
 
   if(tab === "products" && !_catalogData.length)  loadCatalog();
@@ -1435,18 +1504,18 @@ function renderBranchNotice(key, d){
 
   if(d.active){
     html += box("#f0fdf4","#bbf7d0","#166534",
-      `✓ Awtomatikong ibinabawas ang mga benta mula <b>${esc(d.since)}</b> (${Number(d.deductedPcs) || 0} pcs).`);
+      `✓ Sales since <b>${esc(d.since)}</b> are being deducted automatically (${Number(d.deductedPcs) || 0} pcs).`);
 
     const issues = [
       ...(d.unmatched || []).map(u => `${u.product} · ${u.color} · ${u.size} ×${u.qty} — ${u.reason}`),
-      ...(d.oversold  || []).map(o => `${o.product} · ${o.color} · ${o.size} — kulang ng ${o.short} pc sa stock count`)
+      ...(d.oversold  || []).map(o => `${o.product} · ${o.color} · ${o.size} — short by ${o.short} pc in the stock count`)
     ];
     if(issues.length){
       const shown = issues.slice(0, 25).map(t => `<li>${esc(t)}</li>`).join("");
-      const more  = issues.length > 25 ? `<li>…at ${issues.length - 25} pa</li>` : "";
+      const more  = issues.length > 25 ? `<li>…and ${issues.length - 25} more</li>` : "";
       html += box("#fffbeb","#fde68a","#92400e",
-        `⚠ ${issues.length} benta ang hindi lubos na naibawas.
-         <details style="margin-top:4px;"><summary style="cursor:pointer;">Tingnan ang listahan</summary>
+        `⚠ ${issues.length} sale${issues.length !== 1 ? "s" : ""} could not be fully deducted.
+         <details style="margin-top:4px;"><summary style="cursor:pointer;">View list</summary>
          <ul style="margin:6px 0 0 18px;padding:0;">${shown}${more}</ul></details>`);
     }
   }
@@ -1579,9 +1648,105 @@ function renderFabrics(fabrics){
   }).join("");
 }
 
+// ── Gift Card check ──────────────────────────────────────────────────────────
+// Read-only: the Apps Script only answers for one exact code. It never returns the list of codes.
+let _giftReq = 0, _giftStream = null, _giftTimer = null;
+
+function _giftEsc(t){ return String(t == null ? "" : t).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
+
+async function verifyGiftCard(){
+  const input = document.getElementById("giftCode");
+  const code  = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const out   = document.getElementById("giftResult");
+  const btn   = document.getElementById("giftCheckBtn");
+  if(code.length < 6){
+    out.innerHTML = renderGiftResult({ cls: "bad", icon: "✕", head: "Code too short", note: "Scan again or type the full code." });
+    return;
+  }
+  const myReq = ++_giftReq;
+  btn.disabled = true;
+  out.innerHTML = renderGiftResult({ cls: "load", icon: "⏳", head: "Checking…" });
+  try {
+    const payload = encodeURIComponent(JSON.stringify({ code }));
+    const res  = await fetch(`${WEB_APP_URL}?action=verifyGiftCard&data=${payload}`);
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const r = await res.json();
+    if(myReq !== _giftReq) return;               // a newer scan has started
+    if(r.error) throw new Error(r.error);
+    out.innerHTML = renderGiftResult(giftView(r, code));
+  } catch(err) {
+    if(myReq !== _giftReq) return;
+    out.innerHTML = renderGiftResult({ cls: "warn", icon: "⚠", head: "Unable to check right now",
+      note: "Please try again. Do not accept the card until it is confirmed." });
+  } finally {
+    if(myReq === _giftReq) btn.disabled = false;
+    input.select();                              // ready for the next scan
+  }
+}
+
+function giftView(r, code){
+  if(!r.found) return { cls: "bad", icon: "✕", head: "NOT FOUND", note: "No gift card has this code." };
+  const rows = [["Code", code], ["Issued", r.issued], ["Expires", r.expiry]].filter(x => x[1]);
+  const base = { amount: r.amount, rows };
+  if(r.status === "active")   return { ...base, cls: "ok",   icon: "✓", head: "VALID",        note: "Can still be used." };
+  if(r.status === "redeemed") return { ...base, cls: "warn", icon: "!", head: "ALREADY REDEEMED", note: r.redeemedOn ? "Used on " + r.redeemedOn + "." : "This card has already been used." };
+  if(r.status === "expired")  return { ...base, cls: "bad",  icon: "✕", head: "EXPIRED",      note: "Past its expiry date." };
+  if(r.status === "void")     return { ...base, cls: "bad",  icon: "✕", head: "VOIDED",       note: "This card is no longer valid." };
+  return { ...base, cls: "warn", icon: "!", head: String(r.status || "UNKNOWN").toUpperCase(), note: "Ask the admin." };
+}
+
+function renderGiftResult(v){
+  const amount = v.amount != null ? `<div class="gift-res-amount">₱${Number(v.amount || 0).toLocaleString()}</div>` : "";
+  const rows = (v.rows || []).map(r => `<div><span>${_giftEsc(r[0])}</span><span>${_giftEsc(r[1])}</span></div>`).join("");
+  return `<div class="gift-result ${v.cls}">
+    <div class="gift-res-icon">${v.icon}</div>
+    <div class="gift-res-head">${_giftEsc(v.head)}</div>
+    ${amount}
+    ${v.note ? `<div class="gift-res-note">${_giftEsc(v.note)}</div>` : ""}
+    ${rows ? `<div class="gift-res-rows">${rows}</div>` : ""}
+  </div>`;
+}
+
+// Camera scan (phone/tablet). The 📷 button only shows if the browser supports Code 128.
+async function startGiftCamera(){
+  try {
+    const det = new BarcodeDetector({ formats: ["code_128"] });
+    _giftStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const v = document.getElementById("giftVideo");
+    v.srcObject = _giftStream; v.style.display = "block"; await v.play();
+    _giftTimer = setInterval(async () => {
+      try {
+        const found = await det.detect(v);
+        if(found.length){
+          document.getElementById("giftCode").value = found[0].rawValue;
+          stopGiftCamera();
+          verifyGiftCard();
+        }
+      } catch(e) {}
+    }, 300);
+  } catch(err) {
+    stopGiftCamera();
+    alert("Could not open the camera. You can still type the code or use a barcode scanner.");
+  }
+}
+
+function stopGiftCamera(){
+  if(_giftTimer){ clearInterval(_giftTimer); _giftTimer = null; }
+  if(_giftStream){ _giftStream.getTracks().forEach(t => t.stop()); _giftStream = null; }
+  const v = document.getElementById("giftVideo");
+  if(v){ v.pause(); v.srcObject = null; v.style.display = "none"; }
+}
+
+if("BarcodeDetector" in window && navigator.mediaDevices){
+  BarcodeDetector.getSupportedFormats().then(f => {
+    if(f.includes("code_128")) document.getElementById("giftCamBtn").style.display = "";
+  }).catch(() => {});
+}
+
 // ── Refresh the tab that is currently open ───────────────────────────────────
 function refreshCurrent(){
-  if (BRANCHES[_activeTab])          loadBranch(_activeTab);
+  if (_activeTab === "giftcards"){ document.getElementById("giftResult").innerHTML = ""; document.getElementById("giftCode").value = ""; document.getElementById("giftCode").focus(); }
+  else if (BRANCHES[_activeTab])     loadBranch(_activeTab);
   else if (_activeTab === "fabrics") loadFabrics();
   else                               loadCatalog();
 }
