@@ -821,6 +821,11 @@
   .gift-res-rows { margin-top: 14px; font-size: 12.5px; text-align: left; border-top: 1px solid rgba(0,0,0,.08); padding-top: 10px; }
   .gift-res-rows div { display: flex; justify-content: space-between; padding: 3px 0; }
   .gift-res-rows span:first-child { opacity: .7; }
+  .gift-redeem { margin-top: 16px; border-top: 1px solid rgba(0,0,0,.08); padding-top: 14px; }
+  .gift-redeem-row { display: flex; gap: 8px; }
+  .gift-redeem-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1.5px solid #86efac; border-radius: 10px; font-size: 14px; background: #fff; }
+  .gift-redeem-row .gift-btn { white-space: nowrap; }
+  .gift-redeem-msg { margin-top: 8px; font-size: 12.5px; font-weight: 700; color: #991b1b; text-align: left; min-height: 1em; }
   @media (max-width: 640px) { .gift-wrap { padding: 16px; } }
 
   /* Tab bar: scrolls sideways on phones instead of overflowing the whole page */
@@ -1651,6 +1656,7 @@ function renderFabrics(fabrics){
 // ── Gift Card check ──────────────────────────────────────────────────────────
 // Read-only: the Apps Script only answers for one exact code. It never returns the list of codes.
 let _giftReq = 0, _giftStream = null, _giftTimer = null;
+let _giftLastCode = "", _giftPin = "", _giftArmed = false, _giftArmTimer = null;   // PIN is kept in memory only, never saved
 
 function _giftEsc(t){ return String(t == null ? "" : t).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
 
@@ -1673,6 +1679,7 @@ async function verifyGiftCard(){
     const r = await res.json();
     if(myReq !== _giftReq) return;               // a newer scan has started
     if(r.error) throw new Error(r.error);
+    _giftLastCode = code; _giftArmed = false;
     out.innerHTML = renderGiftResult(giftView(r, code));
   } catch(err) {
     if(myReq !== _giftReq) return;
@@ -1688,7 +1695,7 @@ function giftView(r, code){
   if(!r.found) return { cls: "bad", icon: "✕", head: "NOT FOUND", note: "No gift card has this code." };
   const rows = [["Code", code], ["Issued", r.issued], ["Expires", r.expiry]].filter(x => x[1]);
   const base = { amount: r.amount, rows };
-  if(r.status === "active")   return { ...base, cls: "ok",   icon: "✓", head: "VALID",        note: "Can still be used." };
+  if(r.status === "active")   return { ...base, cls: "ok",   icon: "✓", head: "VALID",        note: "Can still be used.", redeem: true };
   if(r.status === "redeemed") return { ...base, cls: "warn", icon: "!", head: "ALREADY REDEEMED", note: r.redeemedOn ? "Used on " + r.redeemedOn + "." : "This card has already been used." };
   if(r.status === "expired")  return { ...base, cls: "bad",  icon: "✕", head: "EXPIRED",      note: "Past its expiry date." };
   if(r.status === "void")     return { ...base, cls: "bad",  icon: "✕", head: "VOIDED",       note: "This card is no longer valid." };
@@ -1704,7 +1711,62 @@ function renderGiftResult(v){
     ${amount}
     ${v.note ? `<div class="gift-res-note">${_giftEsc(v.note)}</div>` : ""}
     ${rows ? `<div class="gift-res-rows">${rows}</div>` : ""}
+    ${v.redeem ? `<div class="gift-redeem">
+      <div class="gift-redeem-row">
+        <input id="giftPin" type="password" inputmode="numeric" placeholder="Staff PIN" autocomplete="off" value="${_giftEsc(_giftPin)}"
+               onkeydown="if(event.key==='Enter') redeemGiftCard()">
+        <button class="gift-btn" id="giftRedeemBtn" onclick="redeemGiftCard()">Mark as redeemed</button>
+      </div>
+      <div class="gift-redeem-msg" id="giftRedeemMsg"></div>
+    </div>` : ""}
   </div>`;
+}
+
+// Mark the last checked card as redeemed. Needs the staff PIN (kept in Apps Script > Script properties).
+// The second tap confirms, so a card is not redeemed by accident.
+async function redeemGiftCard(){
+  const out = document.getElementById("giftResult");
+  const btn = document.getElementById("giftRedeemBtn");
+  const msg = document.getElementById("giftRedeemMsg");
+  const pin = (document.getElementById("giftPin").value || "").trim();
+  const code = _giftLastCode;
+  if(!btn || !code) return;
+  if(!pin){ msg.textContent = "Enter the staff PIN."; return; }
+
+  if(!_giftArmed){
+    _giftArmed = true; btn.textContent = "Tap again to confirm"; msg.textContent = "";
+    clearTimeout(_giftArmTimer);
+    _giftArmTimer = setTimeout(() => { _giftArmed = false; if(btn.isConnected) btn.textContent = "Mark as redeemed"; }, 5000);
+    return;
+  }
+  _giftArmed = false; clearTimeout(_giftArmTimer);
+  btn.disabled = true; btn.textContent = "Saving…"; msg.textContent = "";
+  try {
+    // POST (text/plain avoids a CORS preflight) so the PIN is not placed in the URL
+    const res = await fetch(WEB_APP_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "redeemGiftCard", code, pin }) });
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const r = await res.json();
+    if(r.success){
+      _giftPin = pin;
+      out.innerHTML = renderGiftResult({ cls: "warn", icon: "✓", head: "REDEEMED", amount: r.amount,
+        note: "Marked as redeemed. This card cannot be used again.", rows: [["Code", code], ["Redeemed on", r.redeemedOn]] });
+      document.getElementById("giftCode").select();
+      return;
+    }
+    if(r.reason === "badpin"){ _giftPin = ""; msg.textContent = "Wrong PIN."; }
+    else if(r.reason === "locked"){ msg.textContent = "Too many wrong PINs. Try again in 10 minutes."; }
+    else if(r.reason === "nopin"){ msg.textContent = "No redeem PIN is set in the script yet."; }
+    else if(r.reason === "busy"){ msg.textContent = "System is busy. Try again."; }
+    else if(r.reason === "notfound"){ msg.textContent = "Code not found."; }
+    else { // already redeemed / expired / void: show the real status instead
+      out.innerHTML = renderGiftResult(giftView({ found: true, status: r.reason, amount: r.amount, redeemedOn: r.redeemedOn }, code));
+      return;
+    }
+  } catch(err) {
+    msg.textContent = "Could not confirm. Scan the card again to see if it was redeemed before accepting it.";
+  }
+  btn.disabled = false; btn.textContent = "Mark as redeemed";
 }
 
 // Camera scan (phone/tablet). The 📷 button only shows if the browser supports Code 128.
