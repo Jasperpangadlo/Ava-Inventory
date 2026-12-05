@@ -964,7 +964,7 @@
     <div class="gift-card-box">
       <div class="gift-title">🎁 Gift Card Check</div>
       <p class="gift-sub">Scan the gift card barcode (or type the code) to check if it is still valid.</p>
-      <div style="font-size:10px;color:#b8a9c6;margin:-10px 0 12px;letter-spacing:.06em;">PAGE VERSION: REDEEM-V2</div>
+      <div style="font-size:10px;color:#b8a9c6;margin:-10px 0 12px;letter-spacing:.06em;">PAGE VERSION: REDEEM-V3</div>
       <div class="gift-input-row">
         <input id="giftCode" placeholder="Scan or type the code…" autocomplete="off" autocapitalize="characters"
                autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter') verifyGiftCard()">
@@ -1678,7 +1678,12 @@ async function verifyGiftCard(){
     const payload = encodeURIComponent(JSON.stringify({ code }));
     const res  = await fetch(`${WEB_APP_URL}?action=verifyGiftCard&data=${payload}&_=${Date.now()}`, { cache: "no-store" });
     if(!res.ok) throw new Error("HTTP " + res.status);
-    const r = await res.json();
+    const rawText = await res.text();
+    let r; try { r = JSON.parse(rawText); } catch(e) { throw new Error("Reply is not JSON: " + rawText.slice(0, 80)); }
+    let swCount = 0; try { swCount = navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).length : 0; } catch(e) {}
+    window._giftDbg = "raw=" + rawText.slice(0, 160) + " | url=" + String(res.url || "(none)").slice(0, 60) +
+      " | redirected=" + res.redirected + " | serviceWorkers=" + swCount +
+      " | controlled=" + !!(navigator.serviceWorker && navigator.serviceWorker.controller);
     if(myReq !== _giftReq) return;               // a newer scan has started
     if(r.error) throw new Error(r.error);
     _giftLastCode = code; _giftArmed = false;
@@ -1701,7 +1706,7 @@ function giftView(r, code){
   if(r.status === "redeemed") return { ...base, cls: "warn", icon: "!", head: "ALREADY REDEEMED", note: r.redeemedOn ? "Used on " + r.redeemedOn + "." : "This card has already been used." };
   if(r.status === "expired")  return { ...base, cls: "bad",  icon: "✕", head: "EXPIRED",      note: "Past its expiry date." };
   if(r.status === "void")     return { ...base, cls: "bad",  icon: "✕", head: "VOIDED",       note: "This card is no longer valid." };
-  return { ...base, rows: [...rows, ["Server reply", JSON.stringify(r)]], cls: "warn", icon: "!", head: String(r.status || "UNKNOWN").toUpperCase(), note: "Ask the admin." };
+  return { ...base, rows: [...rows, ["Server reply", JSON.stringify(r)], ["Debug", window._giftDbg || "-"]], cls: "warn", icon: "!", head: String(r.status || "UNKNOWN").toUpperCase(), note: "Ask the admin." };
 }
 
 function renderGiftResult(v){
