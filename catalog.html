@@ -821,6 +821,7 @@
   .gift-res-rows { margin-top: 14px; font-size: 12.5px; text-align: left; border-top: 1px solid rgba(0,0,0,.08); padding-top: 10px; }
   .gift-res-rows div { display: flex; justify-content: space-between; padding: 3px 0; }
   .gift-res-rows span:first-child { opacity: .7; }
+  .gift-res-rows span:last-child { word-break: break-all; text-align: right; margin-left: 12px; }
   .gift-redeem { margin-top: 16px; border-top: 1px solid rgba(0,0,0,.08); padding-top: 14px; }
   .gift-redeem-row { display: flex; gap: 8px; }
   .gift-redeem-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1.5px solid #86efac; border-radius: 10px; font-size: 14px; background: #fff; }
@@ -963,6 +964,7 @@
     <div class="gift-card-box">
       <div class="gift-title">🎁 Gift Card Check</div>
       <p class="gift-sub">Scan the gift card barcode (or type the code) to check if it is still valid.</p>
+      <div style="font-size:10px;color:#b8a9c6;margin:-10px 0 12px;letter-spacing:.06em;">PAGE VERSION: REDEEM-V2</div>
       <div class="gift-input-row">
         <input id="giftCode" placeholder="Scan or type the code…" autocomplete="off" autocapitalize="characters"
                autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter') verifyGiftCard()">
@@ -1674,7 +1676,7 @@ async function verifyGiftCard(){
   out.innerHTML = renderGiftResult({ cls: "load", icon: "⏳", head: "Checking…" });
   try {
     const payload = encodeURIComponent(JSON.stringify({ code }));
-    const res  = await fetch(`${WEB_APP_URL}?action=verifyGiftCard&data=${payload}`);
+    const res  = await fetch(`${WEB_APP_URL}?action=verifyGiftCard&data=${payload}&_=${Date.now()}`, { cache: "no-store" });
     if(!res.ok) throw new Error("HTTP " + res.status);
     const r = await res.json();
     if(myReq !== _giftReq) return;               // a newer scan has started
@@ -1699,7 +1701,7 @@ function giftView(r, code){
   if(r.status === "redeemed") return { ...base, cls: "warn", icon: "!", head: "ALREADY REDEEMED", note: r.redeemedOn ? "Used on " + r.redeemedOn + "." : "This card has already been used." };
   if(r.status === "expired")  return { ...base, cls: "bad",  icon: "✕", head: "EXPIRED",      note: "Past its expiry date." };
   if(r.status === "void")     return { ...base, cls: "bad",  icon: "✕", head: "VOIDED",       note: "This card is no longer valid." };
-  return { ...base, cls: "warn", icon: "!", head: String(r.status || "UNKNOWN").toUpperCase(), note: "Ask the admin." };
+  return { ...base, rows: [...rows, ["Server reply", JSON.stringify(r)]], cls: "warn", icon: "!", head: String(r.status || "UNKNOWN").toUpperCase(), note: "Ask the admin." };
 }
 
 function renderGiftResult(v){
