@@ -786,6 +786,14 @@
   </style>
 <style>@media print { .branch-notice, #giftMain { display:none !important; } }</style>
 <style>
+  /* Print only: every quantity number prints in plain black. The colors on screen are not changed. */
+  @media print {
+    .cat-qty, .cat-qty.zero, .cat-qty.low, .cat-qty.ok,
+    .cat-row-total,
+    .fab-balance.low, .fab-balance.ok { color: #000 !important; }
+  }
+</style>
+<style>
   /* ── Gift Card check tab ── */
   .gift-wrap { padding: 28px 32px; display: flex; justify-content: center; }
   .gift-card-box {
