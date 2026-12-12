@@ -466,6 +466,8 @@
     .cat-qty.zero   { color: #ef4444; }
     .cat-qty.low    { color: #f59e0b; }
     .cat-qty.ok     { color: #10b981; }
+    .cat-qty.sold   { color: var(--lavender-dark); }
+    .cat-qty.none   { color: #c4b8cf; }
     .cat-qty-clickable {
       cursor: pointer;
       text-decoration: underline;
@@ -901,8 +903,19 @@
   <select class="cat-filter-select" id="catSortFilter" onchange="filterCatalog()">
     <option value="az">A → Z</option>
     <option value="za">Z → A</option>
-    <option value="stock-asc">Stock: Low → High</option>
-    <option value="stock-desc">Stock: High → Low</option>
+    <option value="stock-asc">Qty: Low → High</option>
+    <option value="stock-desc">Qty: High → Low</option>
+  </select>
+  <select class="cat-filter-select" id="catViewMode" onchange="setView(this.value,null)" title="Show stock or sales per size">
+    <option value="stock">📦 Stock</option>
+    <option value="sales">🛒 Sales</option>
+  </select>
+  <select class="cat-filter-select" id="catPeriod" onchange="setView(null,this.value)" style="display:none;">
+    <option value="all">All time</option>
+    <option value="today">Today</option>
+    <option value="7d">Last 7 days</option>
+    <option value="month">This month</option>
+    <option value="lastmonth">Last month</option>
   </select>
   <div class="cat-count" id="catCount">Loading...</div>
 </div>
@@ -972,7 +985,7 @@
     <div class="gift-card-box">
       <div class="gift-title">🎁 Gift Card Check</div>
       <p class="gift-sub">Scan the gift card barcode (or type the code) to check if it is still valid.</p>
-      <div style="font-size:10px;color:#b8a9c6;margin:-10px 0 12px;letter-spacing:.06em;">PAGE VERSION: REDEEM-V3</div>
+      <div style="font-size:10px;color:#b8a9c6;margin:-10px 0 12px;letter-spacing:.06em;">PAGE VERSION: REDEEM-V5</div>
       <div class="gift-input-row">
         <input id="giftCode" placeholder="Scan or type the code…" autocomplete="off" autocapitalize="characters"
                autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter') verifyGiftCard()">
@@ -993,6 +1006,76 @@ const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwymQ1xaCN5yW3WczU-
 
 let _catalogData   = [];
 let _filteredData  = [];
+
+// ── Stock / Sales view ───────────────────────────────────────────────────────
+// "Stock" shows the pieces on hand per size. "Sales" shows the pieces sold per size
+// (from the Sales sheet) for the chosen period, for the same style / color / size.
+let _view = { mode: "stock", period: "all" };
+let _salesCache = {}, _salesErr = {}, _salesLoading = {};
+const _k = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const PERIOD_LABELS = { all: "All time", today: "Today", "7d": "Last 7 days", month: "This month", lastmonth: "Last month" };
+
+function periodRange(p){
+  const pad = n => String(n).padStart(2, "0");
+  const f   = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const now = new Date(), today = f(now);
+  if(p === "today") return { from: today, to: today };
+  if(p === "7d"){ const d = new Date(now); d.setDate(d.getDate() - 6); return { from: f(d), to: today }; }
+  if(p === "month") return { from: f(new Date(now.getFullYear(), now.getMonth(), 1)), to: today };
+  if(p === "lastmonth") return { from: f(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: f(new Date(now.getFullYear(), now.getMonth(), 0)) };
+  return { from: "", to: "" };
+}
+function salesKey(branch){ const r = periodRange(_view.period); return branch + "|" + r.from + "|" + r.to; }
+function salesReady(branch){ return _view.mode !== "sales" || !!_salesCache[salesKey(branch)]; }
+
+// Quantity shown in a size cell: stock on hand, or pieces sold in Sales view.
+function qtyOf(branch, product, c, sz){
+  if(_view.mode !== "sales") return Number(c[sz]) || 0;
+  const map = _salesCache[salesKey(branch)];
+  return map ? (map[_k(product.style) + "||" + _k(c.color) + "||" + sz] || 0) : 0;
+}
+
+async function fetchSales(branch){
+  const key = salesKey(branch), r = periodRange(_view.period);
+  const payload = encodeURIComponent(JSON.stringify({ branch, from: r.from, to: r.to }));
+  const res = await fetch(`${WEB_APP_URL}?action=getSalesBySize&data=${payload}`);
+  if(!res.ok) throw new Error("HTTP " + res.status);
+  const json = await res.json();
+  if(json.error) throw new Error(json.error);
+  if(!Array.isArray(json.sales)) throw new Error("The Web App does not have the Sales view yet. Add getSalesBySize to the script and redeploy.");
+  const map = {};
+  json.sales.forEach(x => {
+    const kk = _k(x.product) + "||" + _k(x.color) + "||" + x.size;
+    map[kk] = (map[kk] || 0) + (Number(x.qty) || 0);
+  });
+  _salesCache[key] = map;
+}
+
+function tabKeyForBranch(branch){
+  if(!branch) return "products";
+  return Object.keys(BRANCHES).find(k => (BRANCHES[k].salesKey || BRANCHES[k].label) === branch) || "products";
+}
+function rerenderTab(tab){
+  if(BRANCHES[tab]){ if(BRANCHES[tab].data.length) filterBranch(tab); }
+  else if(tab === "products"){ if(_catalogData.length) filterCatalog(); }
+}
+function syncViewControls(){
+  const modeIds = ["catViewMode", ...Object.values(BRANCHES).map(b => b.p + "ViewMode")];
+  const perIds  = ["catPeriod",   ...Object.values(BRANCHES).map(b => b.p + "Period")];
+  modeIds.forEach(id => { const el = document.getElementById(id); if(el) el.value = _view.mode; });
+  perIds.forEach(id => {
+    const el = document.getElementById(id);
+    if(el){ el.value = _view.period; el.style.display = _view.mode === "sales" ? "" : "none"; }
+  });
+}
+function setView(mode, period){
+  if(mode)   _view.mode   = mode;
+  if(period) _view.period = period;
+  if(mode === "sales"){ _salesCache = {}; _salesErr = {}; }   // fresh numbers each time Sales view is opened
+  syncViewControls();
+  rerenderTab(_activeTab);
+}
+function retrySales(){ _salesErr = {}; rerenderTab(_activeTab); }
 
 // ── Fetch catalog from Apps Script ──────────────────────────────────────────
 async function loadCatalog(){
@@ -1055,6 +1138,7 @@ function filterCatalog(){
   const collection = document.getElementById("catCollectionFilter").value.toLowerCase();
   const size       = document.getElementById("catSizeFilter").value;
   const sort       = document.getElementById("catSortFilter")?.value || "az";
+  const _br        = "";
 
   _filteredData = _catalogData.filter(product => {
     const nameMatch = product.style.toLowerCase().includes(kw) ||
@@ -1064,13 +1148,13 @@ function filterCatalog(){
     if(!nameMatch) return false;
     if(color && !product.colors.some(c => c.color.toLowerCase() === color)) return false;
     if(collection && (product.collection || "").toLowerCase() !== collection) return false;
-    if(size && !product.colors.some(c => (Number(c[size]) || 0) > 0)) return false;
+    if(size && salesReady(_br) && !product.colors.some(c => qtyOf(_br, product, c, size) > 0)) return false;
     return true;
   });
 
   // Sort
   const sizes = ["XS","S","M","L","XL"];
-  const getTotal = p => p.colors.reduce((s,c) => sizes.reduce((ss,sz) => ss+(Number(c[sz])||0), s), 0);
+  const getTotal = p => p.colors.reduce((s,c) => sizes.reduce((ss,sz) => ss+qtyOf(_br,p,c,sz), s), 0);
   if(sort === "az")           _filteredData.sort((a,b) => a.style.localeCompare(b.style));
   else if(sort === "za")      _filteredData.sort((a,b) => b.style.localeCompare(a.style));
   else if(sort === "stock-asc")  _filteredData.sort((a,b) => getTotal(a) - getTotal(b));
@@ -1091,6 +1175,31 @@ function renderCatalog(catalog, cfg){
   const main  = document.getElementById(cfg.mainId  || "catMain");
   const count = document.getElementById(cfg.countId || "catCount");
 
+  // Stock / Sales view: in Sales view the numbers come from the Sales sheet (loaded on demand)
+  const _branch = cfg.branch || "";
+  const _sales  = _view.mode === "sales";
+  if(_sales){
+    const _key = salesKey(_branch);
+    if(!_salesCache[_key]){
+      if(_salesErr[_key]){
+        main.innerHTML = `<div class="cat-empty"><h3>Could not load sales</h3>
+          <p>${String(_salesErr[_key]).replace(/[<>&]/g, "")}<br><br>
+          <button class="gift-btn" style="padding:10px 18px;" onclick="retrySales()">Try again</button></p></div>`;
+        count.textContent = "Error";
+      } else {
+        main.innerHTML = `<div class="cat-loading"><div class="cat-spinner"></div><p>Loading sales...</p></div>`;
+        count.textContent = "Loading sales...";
+        if(!_salesLoading[_key]){
+          _salesLoading[_key] = true;
+          fetchSales(_branch)
+            .catch(e => { _salesErr[_key] = e.message || "Unknown error"; })
+            .finally(() => { delete _salesLoading[_key]; if(_activeTab === tabKeyForBranch(_branch)) rerenderTab(_activeTab); });
+        }
+      }
+      return;
+    }
+  }
+
   // Total pcs of all visible styles (follows the color/size filter, same as each card)
   const _sizesAll   = ["XS","S","M","L","XL"];
   const _colorF     = document.getElementById(cfg.colorId || "catColorFilter").value.toLowerCase();
@@ -1098,10 +1207,11 @@ function renderCatalog(catalog, cfg){
   const totalPcs = catalog.reduce((sum, p) => {
     let rows = p.colors;
     if(_colorF) rows = rows.filter(c => c.color.toLowerCase() === _colorF);
-    if(_sizeF)  rows = rows.filter(c => (Number(c[_sizeF]) || 0) > 0);
-    return sum + rows.reduce((s, c) => s + _sizesAll.reduce((ss, sz) => ss + (Number(c[sz]) || 0), 0), 0);
+    if(_sizeF)  rows = rows.filter(c => qtyOf(_branch, p, c, _sizeF) > 0);
+    return sum + rows.reduce((s, c) => s + _sizesAll.reduce((ss, sz) => ss + qtyOf(_branch, p, c, sz), 0), 0);
   }, 0);
-  count.textContent = `${catalog.length} style${catalog.length !== 1 ? "s" : ""} · ${totalPcs.toLocaleString()} pcs`;
+  count.textContent = `${catalog.length} style${catalog.length !== 1 ? "s" : ""} · ${totalPcs.toLocaleString()} pcs` +
+    (_sales ? ` sold · ${PERIOD_LABELS[_view.period]}` : "");
 
   if(!catalog.length){
     main.innerHTML = `
@@ -1125,12 +1235,12 @@ function renderCatalog(catalog, cfg){
         visibleColors = visibleColors.filter(c => c.color.toLowerCase() === colorFilter);
       }
       if(sizeFilter){
-        visibleColors = visibleColors.filter(c => (Number(c[sizeFilter]) || 0) > 0);
+        visibleColors = visibleColors.filter(c => qtyOf(_branch, product, c, sizeFilter) > 0);
       }
 
       // Grand total only from visible rows
       const grandTotal = visibleColors.reduce((s, c) =>
-        sizes.reduce((ss, sz) => ss + (Number(c[sz]) || 0), s), 0);
+        sizes.reduce((ss, sz) => ss + qtyOf(_branch, product, c, sz), s), 0);
 
       // Image filename mapping for special cases
       const imgOverrides = {
@@ -1158,8 +1268,8 @@ function renderCatalog(catalog, cfg){
       const imgSrc = `${baseURL}/images/${imgSlug}.png`;
 
       const colorRows = visibleColors.map(c => {
-        const rowTotal = sizes.reduce((s, sz) => s + (Number(c[sz]) || 0), 0);
-        const isLow = rowTotal > 0 && rowTotal <= 3;
+        const rowTotal = sizes.reduce((s, sz) => s + qtyOf(_branch, product, c, sz), 0);
+        const isLow = !_sales && rowTotal > 0 && rowTotal <= 3;
 
         // Complete AVA color swatch map
         const swatchMap = {
@@ -1220,8 +1330,8 @@ function renderCatalog(catalog, cfg){
         const swatchColor = swatchMap[colorKey] || "#e5e7eb";
 
         const cells = sizes.map(sz => {
-          const qty = Number(c[sz]) || 0;
-          const cls = qty === 0 ? "zero" : qty <= 3 ? "low" : "ok";
+          const qty = qtyOf(_branch, product, c, sz);
+          const cls = _sales ? (qty === 0 ? "none" : "sold") : (qty === 0 ? "zero" : qty <= 3 ? "low" : "ok");
           const highlight = sizeFilter && sz === sizeFilter
             ? "style='background:rgba(237,229,244,.5);'"
             : "";
@@ -1253,7 +1363,7 @@ function renderCatalog(catalog, cfg){
             <div class="cat-card-img-wrap" onclick="openLightbox('${imgSrc}','${product.style}')">
               <img src="${imgSrc}" alt="${product.style}"
                 onerror="this.src='logo.png'">
-              ${grandTotal === 0 ? `
+              ${(!_sales && grandTotal === 0) ? `
               <div class="cat-oos-overlay">
                 <span class="cat-oos-badge">Out of Stock</span>
               </div>` : ""}
@@ -1269,7 +1379,7 @@ function renderCatalog(catalog, cfg){
                 ₱${Number(product.price).toLocaleString()}
               </div>` : ""}
               <div class="cat-card-total-pill">
-                📦 ${grandTotal} pcs total
+                ${_sales ? `🛒 ${grandTotal} pcs sold` : `📦 ${grandTotal} pcs total`}
               </div>
             </div>
           </div>
@@ -1299,7 +1409,8 @@ function printCatalog(){
   const list  = br ? br.filtered : _filteredData;
   const label = br ? br.label + " · " : "";
   document.getElementById("printDate").textContent =
-    `Printed: ${dateStr} · ${label}${list.length} style${list.length !== 1 ? "s" : ""}`;
+    `Printed: ${dateStr} · ${label}${list.length} style${list.length !== 1 ? "s" : ""}` +
+    (_view.mode === "sales" ? ` · Sales: ${PERIOD_LABELS[_view.period]}` : "");
 
   window.print();
 }
@@ -1401,10 +1512,12 @@ function switchTab(tab, btn){
   document.querySelectorAll(".branch-panel").forEach(p => p.style.display = "none");
 
   if(tab === "products" && !_catalogData.length)  loadCatalog();
+  else if(tab === "products")                     filterCatalog();     // pick up the current Stock / Sales view
   if(tab === "fabrics"  && !_fabricData.length)   loadFabrics();
   if(BRANCHES[tab]){
     document.getElementById("branchPanel-" + tab).style.display = "block";
     if(!BRANCHES[tab].data.length) loadBranch(tab);
+    else                           filterBranch(tab);
   }
 }
 
@@ -1447,8 +1560,19 @@ function buildBranchPanels(){
         <select class="cat-filter-select" id="${p}SortFilter" onchange="filterBranch('${key}')">
           <option value="az">A → Z</option>
           <option value="za">Z → A</option>
-          <option value="stock-asc">Stock: Low → High</option>
-          <option value="stock-desc">Stock: High → Low</option>
+          <option value="stock-asc">Qty: Low → High</option>
+          <option value="stock-desc">Qty: High → Low</option>
+        </select>
+        <select class="cat-filter-select" id="${p}ViewMode" onchange="setView(this.value,null)" title="Show stock or sales per size">
+          <option value="stock">📦 Stock</option>
+          <option value="sales">🛒 Sales</option>
+        </select>
+        <select class="cat-filter-select" id="${p}Period" onchange="setView(null,this.value)" style="display:none;">
+          <option value="all">All time</option>
+          <option value="today">Today</option>
+          <option value="7d">Last 7 days</option>
+          <option value="month">This month</option>
+          <option value="lastmonth">Last month</option>
         </select>
         <div class="cat-count" id="${p}Count">Loading...</div>
       </div>
@@ -1544,6 +1668,7 @@ function filterBranch(key){
   const collection = document.getElementById(p+"CollectionFilter").value.toLowerCase();
   const size  = document.getElementById(p+"SizeFilter").value;
   const sort  = document.getElementById(p+"SortFilter").value || "az";
+  const _br   = b.salesKey || b.label;
 
   b.filtered = b.data.filter(product => {
     const nameMatch = product.style.toLowerCase().includes(kw) ||
@@ -1553,12 +1678,12 @@ function filterBranch(key){
     if(!nameMatch) return false;
     if(color && !product.colors.some(c => c.color.toLowerCase() === color)) return false;
     if(collection && (product.collection || "").toLowerCase() !== collection) return false;
-    if(size && !product.colors.some(c => (Number(c[size]) || 0) > 0)) return false;
+    if(size && salesReady(_br) && !product.colors.some(c => qtyOf(_br, product, c, size) > 0)) return false;
     return true;
   });
 
   const sizes = ["XS","S","M","L","XL"];
-  const getTotal = x => x.colors.reduce((s,c) => sizes.reduce((ss,sz) => ss+(Number(c[sz])||0), s), 0);
+  const getTotal = x => x.colors.reduce((s,c) => sizes.reduce((ss,sz) => ss+qtyOf(_br,x,c,sz), s), 0);
   if(sort === "az")              b.filtered.sort((x,y) => x.style.localeCompare(y.style));
   else if(sort === "za")         b.filtered.sort((x,y) => y.style.localeCompare(x.style));
   else if(sort === "stock-asc")  b.filtered.sort((x,y) => getTotal(x) - getTotal(y));
@@ -1774,6 +1899,7 @@ async function redeemGiftCard(){
     else if(r.reason === "nopin"){ msg.textContent = "No redeem PIN is set in the script yet."; }
     else if(r.reason === "busy"){ msg.textContent = "System is busy. Try again."; }
     else if(r.reason === "notfound"){ msg.textContent = "Code not found."; }
+    else if(!r.reason){ msg.textContent = "The server did not recognise the redeem request. Ask the admin to add the redeemGiftCard line to doPost and redeploy."; }
     else { // already redeemed / expired / void: show the real status instead
       out.innerHTML = renderGiftResult(giftView({ found: true, status: r.reason, amount: r.amount, redeemedOn: r.redeemedOn }, code));
       return;
@@ -1822,6 +1948,7 @@ if("BarcodeDetector" in window && navigator.mediaDevices){
 
 // ── Refresh the tab that is currently open ───────────────────────────────────
 function refreshCurrent(){
+  _salesCache = {}; _salesErr = {};
   if (_activeTab === "giftcards"){ document.getElementById("giftResult").innerHTML = ""; document.getElementById("giftCode").value = ""; document.getElementById("giftCode").focus(); }
   else if (BRANCHES[_activeTab])     loadBranch(_activeTab);
   else if (_activeTab === "fabrics") loadFabrics();
@@ -1830,6 +1957,7 @@ function refreshCurrent(){
 
 // ── Init ─────────────────────────────────────────────────────────────────────
 buildBranchPanels();
+syncViewControls();
 loadCatalog();
 </script>
 <!-- ── QR Code Modal ──────────────────────────────────────────────────────── -->
